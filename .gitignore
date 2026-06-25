@@ -243,3 +243,11 @@ k3s.yaml
 
 # OS
 .DS_Store
+
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+
