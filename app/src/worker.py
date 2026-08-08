@@ -1,0 +1,107 @@
+import time
+from models import get_pending_scans, update_scan_result
+import hashlib
+import magic
+
+import yara
+
+KNOWN_BAD_HASHES = {
+    "d90ef1651fd9e7563e1a1450a16bd784e9a7e2d3df0f5a798dfc1bdf70a64aea",  # test.txt - seeded for demo
+}
+
+def check_hash_blocklist(sha256):
+    return sha256 in KNOWN_BAD_HASHES
+
+def process_scan(scan_id, filename, filepath):
+    print(f"Processing scan {scan_id}: {filename}")
+
+    sha256 = compute_sha256(filepath)
+    mime_mismatch, detected_mime = detect_mime_mismatch(filepath, filename)
+    yara_matches = scan_with_yara(filepath)
+    hash_flagged = check_hash_blocklist(sha256)
+
+
+    reasons = []
+    if mime_mismatch:
+        reasons.append(f"MIME mismatch: detected {detected_mime}")
+    if yara_matches:
+        rule_names = [str(m) for m in yara_matches]
+        reasons.append(f"YARA match: {', '.join(rule_names)}")
+
+    if reasons:
+        status = "flagged"
+        verdict_reason = "; ".join(reasons)
+    else:
+        status = "clean"
+        verdict_reason = None
+
+    if hash_flagged:
+        reasons.append("SHA256 matches known-bad hash")
+    if mime_mismatch:
+        reasons.append(f"MIME mismatch: detected {detected_mime}")
+    if yara_matches:
+        rule_names = [str(m) for m in yara_matches]
+        reasons.append(f"YARA match: {', '.join(rule_names)}")
+
+    status = "flagged" if reasons else "clean"
+    verdict_reason = "; ".join(reasons) if reasons else None
+
+
+    update_scan_result(scan_id, sha256, status, verdict_reason)
+    print(f"Scan {scan_id} result: {status}")
+
+
+def scan_with_yara(filepath, rules_path="rules.yar"):
+    rules = yara.compile(filepath=rules_path)
+    matches = rules.match(filepath)
+    return matches  # list of matched rule objects, empty list if none matched
+
+
+def detect_mime_mismatch(filepath, original_filename):
+    """
+    Returns (is_mismatch: bool, detected_type: str)
+    Compares actual file content type against what the extension implies.
+    """
+    detected_mime = magic.from_file(filepath, mime=True)
+
+    extension = original_filename.rsplit(".", 1)[-1].lower() if "." in original_filename else ""
+
+    expected_mimes = {
+        "pdf": "application/pdf",
+        "txt": "text/plain",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "exe": "application/x-dosexec",
+    }
+
+    expected = expected_mimes.get(extension)
+
+    if expected is None:
+        # unknown extension - can't compare, not necessarily suspicious
+        return False, detected_mime
+
+    is_mismatch = detected_mime != expected
+    return is_mismatch, detected_mime
+
+
+def compute_sha256(filepath):
+    sha256 = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            sha256.update(chunk)
+    return sha256.hexdigest()
+
+POLL_INTERVAL = 5  # seconds
+
+def main_loop():
+    print("Worker started, polling every", POLL_INTERVAL, "seconds")
+    while True:
+        pending = get_pending_scans()
+        for scan in pending:
+            scan_id, filename, filepath = scan
+            process_scan(scan_id, filename, filepath)
+        time.sleep(POLL_INTERVAL)
+
+if __name__ == "__main__":
+    main_loop()
