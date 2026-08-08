@@ -1,7 +1,12 @@
+import os
+import uuid
 from flask import Flask, request, jsonify
+from werkzeug.utils import secure_filename
 from models import create_scan, get_scan
 
 app = Flask(__name__)
+
+UPLOAD_DIR = "/tmp/scandata"
 
 
 @app.route("/health", methods=["GET"])
@@ -11,15 +16,25 @@ def health_check():
 
 @app.route("/scans", methods=["POST"])
 def create_scan_route():
-    data = request.get_json(silent=True) or {}
-    filename = data.get("filename")
+    if "file" not in request.files:
+        return jsonify({"error": "file is required"}), 400
 
-    if not filename:
-        return jsonify({"error": "filename is required"}), 400
+    file = request.files["file"]
+    if file.filename == "":
+        return jsonify({"error": "no file selected"}), 400
 
-    filepath = f"/data/{filename}"
-    new_id = create_scan(filename, filepath)
-    return jsonify({"id": new_id}), 201
+    original_name = secure_filename(file.filename)
+    if not original_name:
+        return jsonify({"error": "invalid filename"}), 400
+
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    safe_filename = f"{uuid.uuid4()}_{original_name}"
+    filepath = os.path.join(UPLOAD_DIR, safe_filename)
+
+    file.save(filepath)
+    scan_id = create_scan(original_name, filepath)
+
+    return jsonify({"id": scan_id}), 201
 
 
 @app.route("/scans/<int:scan_id>", methods=["GET"])
