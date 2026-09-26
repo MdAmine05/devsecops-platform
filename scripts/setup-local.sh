@@ -4,12 +4,16 @@ set -e  # exit immediately if any command fails
 echo "== DevSecOps Platform - Local Environment Setup =="
 
 # 1. System dependencies
-echo "[1/6] Installing system dependencies (libmagic, docker)..."
+echo "[1/6] Installing system dependencies (libmagic)..."
 sudo apt update
-sudo apt install -y libmagic1 docker.io
+sudo apt install -y libmagic1 python3.12-venv
 
-# Make sure current user can run docker without sudo (requires logout/login to take effect)
-sudo usermod -aG docker "$USER"
+# Docker is expected to already be installed via Docker's official repo (see project docs).
+# This script only ensures the current user is in the docker group.
+if ! groups "$USER" | grep -q docker; then
+    sudo usermod -aG docker "$USER"
+    echo "Added $USER to docker group. You may need to restart your shell for this to take effect."
+fi
 
 # 2. Python virtual environment
 echo "[2/6] Creating Python virtual environment..."
