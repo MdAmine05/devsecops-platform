@@ -51,11 +51,15 @@ def process_scan(scan_id, filename, filepath):
     print(f"Scan {scan_id} result: {status}")
 
 
-def scan_with_yara(filepath, rules_path="rules.yar"):
+import os
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_RULES_PATH = os.path.join(SCRIPT_DIR, "rules.yar")
+
+def scan_with_yara(filepath, rules_path=DEFAULT_RULES_PATH):
     rules = yara.compile(filepath=rules_path)
     matches = rules.match(filepath)
-    return matches  # list of matched rule objects, empty list if none matched
-
+    return matches
 
 def detect_mime_mismatch(filepath, original_filename):
     """
