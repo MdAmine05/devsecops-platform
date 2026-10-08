@@ -5,6 +5,8 @@ import magic
 
 import yara
 
+from analytics import export_scans_to_parquet
+
 KNOWN_BAD_HASHES = {
     "d90ef1651fd9e7563e1a1450a16bd784e9a7e2d3df0f5a798dfc1bdf70a64aea",  # test.txt - seeded for demo
 }
@@ -102,9 +104,19 @@ def main_loop():
     print("Worker started, polling every", POLL_INTERVAL, "seconds")
     while True:
         pending = get_pending_scans()
+        processed = False
         for scan in pending:
             scan_id, filename, filepath = scan
             process_scan(scan_id, filename, filepath)
+            processed = True
+
+        if processed:
+            try:
+                count = export_scans_to_parquet()
+                print(f"Exported {count} scans to Parquet")
+            except Exception as e:
+                print(f"Parquet export failed: {e}")
+
         time.sleep(POLL_INTERVAL)
 
 if __name__ == "__main__":

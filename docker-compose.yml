@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: scanuser
+      POSTGRES_PASSWORD: changeme
+      POSTGRES_DB: scandb
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./app/src/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scanuser -d scandb"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./app
+    ports:
+      - "5000:5000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: scandb
+      DB_USER: scanuser
+      DB_PASSWORD: changeme
+    volumes:
+      - ./scandata:/tmp/scandata
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build: ./app
+    command: python3 src/worker.py
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: scandb
+      DB_USER: scanuser
+      DB_PASSWORD: changeme
+    volumes:
+      - ./scandata:/tmp/scandata
+    depends_on:
+      postgres:
+        condition: service_healthy

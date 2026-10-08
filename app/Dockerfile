@@ -9,4 +9,6 @@ RUN pip install -r requirements.txt
 
 COPY . .
 
+ENV PYTHONUNBUFFERED=1
+
 CMD ["python3", "src/main.py"]

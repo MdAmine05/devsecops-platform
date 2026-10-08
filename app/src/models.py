@@ -49,3 +49,13 @@ def update_scan_result(scan_id, sha256, status, verdict_reason):
                 (sha256, status, verdict_reason, scan_id)
             )
         conn.commit()
+
+def get_finished_scans():
+    """All scans that have a verdict. Used by the analytics export."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, filename, sha256, status, verdict_reason, created_at, updated_at "
+                "FROM scans WHERE status IN ('clean', 'flagged')"
+            )
+            return cur.fetchall()
