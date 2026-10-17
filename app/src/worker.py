@@ -5,6 +5,8 @@ import magic
 
 import yara
 
+from prometheus_client import Counter, start_http_server
+
 from analytics import export_scans_to_parquet
 
 KNOWN_BAD_HASHES = {
@@ -86,6 +88,8 @@ def compute_sha256(filepath):
 
 POLL_INTERVAL = 5  # seconds
 
+SCANS_PROCESSED = Counter("scans_processed_total", "Scans processed", ["verdict"])
+
 def main_loop():
     print("Worker started, polling every", POLL_INTERVAL, "seconds")
     while True:
@@ -93,7 +97,8 @@ def main_loop():
         processed = False
         for scan in pending:
             scan_id, filename, filepath = scan
-            process_scan(scan_id, filename, filepath)
+            status = process_scan(scan_id, filename, filepath)
+            SCANS_PROCESSED.labels(status).inc()
             processed = True
 
         if processed:
@@ -106,4 +111,6 @@ def main_loop():
         time.sleep(POLL_INTERVAL)
 
 if __name__ == "__main__":
+    start_http_server(8000)
     main_loop()
+

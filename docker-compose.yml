@@ -34,6 +34,8 @@ services:
   worker:
     build: ./app
     command: python3 src/worker.py
+    ports:
+      - "8000:8000"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432

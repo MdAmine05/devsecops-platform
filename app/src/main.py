@@ -1,8 +1,12 @@
 import os
 import uuid
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, Response, g
 from werkzeug.utils import secure_filename
 from models import create_scan, get_scan
+
+import time
+
+from prometheus_client import Counter,Histogram, generate_latest, CONTENT_TYPE_LATEST
 
 import duckdb
 from analytics import PARQUET_PATH
@@ -11,11 +15,37 @@ app = Flask(__name__)
 
 UPLOAD_DIR = "/tmp/scandata"
 
+REQUEST_COUNT = Counter(
+    "http_requests_total", "Total HTTP requests", ["method", "endpoint", "status"]
+)
+
+REQUEST_LATENCY = Histogram(
+    "http_request_duration_seconds", "Request latency in seconds", ["endpoint"]
+)
+
+
+@app.before_request
+def start_timer():
+    g.start = time.perf_counter()
+
+
+@app.after_request
+def count_request(response):
+    endpoint = request.url_rule.rule if request.url_rule else "unmatched"
+    REQUEST_COUNT.labels(request.method, endpoint, response.status_code).inc()
+    if hasattr(g, "start"):
+        REQUEST_LATENCY.labels(endpoint).observe(time.perf_counter() - g.start)
+    return response
+
+
 
 @app.route("/health", methods=["GET"])
 def health_check():
     return "ok", 200
 
+@app.route("/metrics", methods=["GET"])
+def metrics():
+    return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
 
 @app.route("/scans", methods=["POST"])
 def create_scan_route():
