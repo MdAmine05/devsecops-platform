@@ -5,12 +5,23 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the code
         uses: actions/checkout@v4
 
       - name: Build the Docker image
         run: docker build -t scan-service:ci ./app
+
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: scan-service:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
