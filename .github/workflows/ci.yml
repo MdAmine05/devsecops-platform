@@ -22,6 +22,6 @@ jobs:
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: scan-service:ci
-          severity: CRITICAL
-          ignore-unfixed: true
+          severity: LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
           exit-code: "1"
