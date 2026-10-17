@@ -22,21 +22,7 @@ def process_scan(scan_id, filename, filepath):
     yara_matches = scan_with_yara(filepath)
     hash_flagged = check_hash_blocklist(sha256)
 
-
     reasons = []
-    if mime_mismatch:
-        reasons.append(f"MIME mismatch: detected {detected_mime}")
-    if yara_matches:
-        rule_names = [str(m) for m in yara_matches]
-        reasons.append(f"YARA match: {', '.join(rule_names)}")
-
-    if reasons:
-        status = "flagged"
-        verdict_reason = "; ".join(reasons)
-    else:
-        status = "clean"
-        verdict_reason = None
-
     if hash_flagged:
         reasons.append("SHA256 matches known-bad hash")
     if mime_mismatch:
@@ -48,9 +34,9 @@ def process_scan(scan_id, filename, filepath):
     status = "flagged" if reasons else "clean"
     verdict_reason = "; ".join(reasons) if reasons else None
 
-
     update_scan_result(scan_id, sha256, status, verdict_reason)
     print(f"Scan {scan_id} result: {status}")
+    return status
 
 
 import os
