@@ -18,6 +18,19 @@ jobs:
       - name: Build the Docker image
         run: docker build -t scan-service:ci ./app
 
+      - name: Generate SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: scan-service:ci
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@PASTE_THE_FULL_SHA_HERE # vX.Y.Z
+        with:
+          name: sbom
+          path: sbom.cdx.json
+
       - name: Scan the image with Trivy
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
