@@ -37,7 +37,7 @@ curl http://localhost:5000/data/summary
 - [x] Containerized app (API, worker, Postgres) with Docker Compose
 - [x] CI: image build on every push
 - [x] CI: Trivy vulnerability scan (blocks on fixable CRITICAL)
-- [ ] CI: SBOM artifact
+- [x] CI: SBOM artifact (CycloneDX)
 - [ ] Local K3s + ArgoCD (GitOps)
 - [ ] Prometheus + Grafana, Sealed Secrets, NetworkPolicies
 - [ ] Azure AKS via Terraform, Key Vault
