@@ -252,3 +252,9 @@ __pycache__/
 
 
 scandata/
+
+
+
+# pytest
+
+.pytest_cache/
