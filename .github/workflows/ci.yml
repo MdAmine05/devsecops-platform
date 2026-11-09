@@ -18,6 +18,17 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v4
 
+      - name: Install system library and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 python3-venv
+          python3 -m venv .venv
+          .venv/bin/pip install -r app/requirements.txt -r app/requirements-dev.txt
+
+      - name: Run tests
+        working-directory: app
+        run: ../.venv/bin/python -m pytest -v
+
       - name: Build the Docker image
         run: docker build -t scan-service:ci ./app
 
