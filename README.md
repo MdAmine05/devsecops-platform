@@ -39,6 +39,7 @@ curl http://localhost:5000/data/summary
 - [x] CI: Trivy vulnerability scan (blocks on fixable CRITICAL)
 - [x] CI: SBOM artifact (CycloneDX)
 - [x] CI: scanned image pushed to private GHCR, tagged with commit SHA
+- [x] CI: pytest suite runs before the build
 - [ ] Local K3s + ArgoCD (GitOps)
 - [ ] Prometheus + Grafana, Sealed Secrets, NetworkPolicies
 - [ ] Azure AKS via Terraform, Key Vault
