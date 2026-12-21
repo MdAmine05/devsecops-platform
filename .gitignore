@@ -258,3 +258,6 @@ scandata/
 # pytest
 
 .pytest_cache/
+
+# Private handoff notes (never commit)
+docs/HANDOFF.md
