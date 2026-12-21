@@ -261,3 +261,16 @@ scandata/
 
 # Private handoff notes (never commit)
 docs/HANDOFF.md
+
+# Terraform / Azure / Kubernetes credentials (never commit)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+kubeconfig*
+*.kubeconfig
+*.pem
+*.key
+.azure/
