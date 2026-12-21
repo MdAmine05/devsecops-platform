@@ -71,6 +71,40 @@ curl -H "Host: app.local" http://localhost/data/summary
 To deploy a different build, change the image tag (a commit SHA) in
 `deploy/base/api.yaml` and `deploy/base/worker.yaml`.
 
+## GitOps with ArgoCD
+
+ArgoCD runs inside the cluster and keeps it in line with this repository:
+Git is the source of truth, the cluster pulls from it (no CI credentials to
+the cluster). The Application watches `deploy/base/` on `main`.
+
+```bash
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts -f <argocd-install-manifest>
+kubectl apply -f deploy/argocd/application.yaml
+```
+
+The install manifest is a pinned release (v3.6.7), downloaded and reviewed
+before applying. `--server-side` is needed because of the size of ArgoCD's CRDs.
+
+Sync policy: automated, with self-heal on and prune off.
+
+- **Auto-sync:** a push to `main` is applied to the cluster. ArgoCD polls Git
+  roughly every 3 minutes, so there is a short delay.
+- **Self-heal:** a manual change in the cluster (for example `kubectl scale`)
+  is reverted to what Git says, within seconds.
+- **Prune off (deliberate):** deleting a file from Git does not delete the
+  object from the cluster, so a mistake in Git cannot remove the database or
+  its volume.
+- **Rollback:** `git revert` and push. The history stays intact.
+
+Open the UI with a port-forward (the admin password was changed after install
+and the initial secret deleted):
+
+```bash
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+# then browse to https://localhost:8080
+```
+
 ## Status
 
 - [x] Containerized app (API, worker, Postgres) with Docker Compose
@@ -81,7 +115,7 @@ To deploy a different build, change the image tag (a commit SHA) in
 - [x] CI: pytest suite runs before the build
 - [x] Local K3s deployment: API, worker, Postgres with persistent volume, Traefik Ingress
 - [x] Secrets kept out of Git (created in the cluster)
-- [ ] ArgoCD (GitOps)
+- [x] ArgoCD (GitOps): auto-sync, self-heal, rollback via git revert
 - [ ] Prometheus + Grafana, Sealed Secrets, NetworkPolicies
 - [ ] Azure AKS via Terraform, Key Vault
 - [ ] Architecture diagrams, report, demo video
@@ -93,8 +127,12 @@ This is a learning project. Known gaps, tracked openly:
 - Containers run as root and Flask runs with `debug=True`
 - No upload size limit
 - Placeholder password (`changeme`) in `docker-compose.yml` (local use only)
-- The worker polls the database instead of using a queue
+- The worker polls the database instead of using a queue, so it must stay at
+  one replica (two workers could process the same scan)
 - The worker has no per-scan error handling, so one bad file can stall it
 - The Parquet export rewrites the whole file each time
 - The Postgres image uses a floating tag (`postgres:16`)
 - Kubernetes Secrets are base64, not encrypted (Sealed Secrets planned)
+- The ArgoCD Application itself is applied by hand (not managed by ArgoCD)
+- The image tag in the manifests is updated by hand after each CI build
+- No GitHub branch protection yet
