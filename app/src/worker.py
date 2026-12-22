@@ -1,20 +1,30 @@
-import time
-from models import get_pending_scans, update_scan_result
 import hashlib
+import os
+import time
+
 import magic
-
+import psycopg2
 import yara
-
 from prometheus_client import Counter, start_http_server
 
 from analytics import export_scans_to_parquet
+from models import get_pending_scans, update_scan_result
 
 KNOWN_BAD_HASHES = {
     "d90ef1651fd9e7563e1a1450a16bd784e9a7e2d3df0f5a798dfc1bdf70a64aea",  # test.txt - seeded for demo
 }
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_RULES_PATH = os.path.join(SCRIPT_DIR, "rules.yar")
+
+POLL_INTERVAL = 5  # seconds
+
+SCANS_PROCESSED = Counter("scans_processed_total", "Scans processed", ["verdict"])
+
+
 def check_hash_blocklist(sha256):
     return sha256 in KNOWN_BAD_HASHES
+
 
 def process_scan(scan_id, filename, filepath):
     print(f"Processing scan {scan_id}: {filename}")
@@ -41,15 +51,11 @@ def process_scan(scan_id, filename, filepath):
     return status
 
 
-import os
-
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_RULES_PATH = os.path.join(SCRIPT_DIR, "rules.yar")
-
 def scan_with_yara(filepath, rules_path=DEFAULT_RULES_PATH):
     rules = yara.compile(filepath=rules_path)
     matches = rules.match(filepath)
     return matches
+
 
 def detect_mime_mismatch(filepath, original_filename):
     """
@@ -86,31 +92,35 @@ def compute_sha256(filepath):
             sha256.update(chunk)
     return sha256.hexdigest()
 
-POLL_INTERVAL = 5  # seconds
 
-SCANS_PROCESSED = Counter("scans_processed_total", "Scans processed", ["verdict"])
+def process_pending():
+    """Process every pending scan, then refresh the Parquet export."""
+    processed = False
+    for scan_id, filename, filepath in get_pending_scans():
+        status = process_scan(scan_id, filename, filepath)
+        SCANS_PROCESSED.labels(status).inc()
+        processed = True
+
+    if processed:
+        try:
+            count = export_scans_to_parquet()
+            print(f"Exported {count} scans to Parquet")
+        except Exception as e:
+            print(f"Parquet export failed: {e}")
+
 
 def main_loop():
     print("Worker started, polling every", POLL_INTERVAL, "seconds")
     while True:
-        pending = get_pending_scans()
-        processed = False
-        for scan in pending:
-            scan_id, filename, filepath = scan
-            status = process_scan(scan_id, filename, filepath)
-            SCANS_PROCESSED.labels(status).inc()
-            processed = True
-
-        if processed:
-            try:
-                count = export_scans_to_parquet()
-                print(f"Exported {count} scans to Parquet")
-            except Exception as e:
-                print(f"Parquet export failed: {e}")
+        try:
+            process_pending()
+        except psycopg2.OperationalError as e:
+            # Database unreachable: log it and try again on the next tick.
+            print(f"Database unavailable, retrying in {POLL_INTERVAL}s: {e}")
 
         time.sleep(POLL_INTERVAL)
+
 
 if __name__ == "__main__":
     start_http_server(8000)
     main_loop()
-

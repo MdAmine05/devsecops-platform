@@ -16,5 +16,6 @@ def get_connection():
         dbname=os.getenv("DB_NAME", "scandb"),
         user=os.getenv("DB_USER", "scanuser"),
         password=os.getenv("DB_PASSWORD", "changeme"),
+        connect_timeout=5,  # fail fast instead of hanging for minutes
     )
     return conn
