@@ -5,6 +5,8 @@ metadata:
   namespace: scanner
 spec:
   replicas: 1
+  strategy:
+    type: Recreate # stop the old worker before starting the new one
   selector:
     matchLabels:
       app: worker
