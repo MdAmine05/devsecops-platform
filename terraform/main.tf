@@ -23,6 +23,11 @@ resource "azurerm_kubernetes_cluster" "main" {
     node_count      = 1
     vm_size         = var.node_size
     os_disk_size_gb = 32
+
+    # Azure sets this default; declaring it avoids a permanent diff.
+    upgrade_settings {
+      max_surge = "10%"
+    }
   }
 
   node_provisioning_profile {

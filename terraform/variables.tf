@@ -1,7 +1,7 @@
 variable "location" {
   description = "Azure region"
   type        = string
-  default     = "swedencentral"
+  default     = "italynorth"
 }
 
 variable "acr_name" {
@@ -13,5 +13,5 @@ variable "acr_name" {
 variable "node_size" {
   description = "VM size of the AKS node"
   type        = string
-  default     = "Standard_B2s_v2"
+  default     = "Standard_D2as_v7"
 }
