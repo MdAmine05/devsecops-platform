@@ -4,8 +4,14 @@
 
 A hybrid DevSecOps platform (local K3s + Azure AKS) built around a small
 file-scanning service. The app is deliberately simple. The project is about
-the platform around it: CI/CD, security scanning, GitOps, observability and
-infrastructure as code.
+the platform around it: CI/CD, security scanning, GitOps, network isolation
+and infrastructure as code.
+
+```
+git push -> GitHub Actions (tests, SBOM, Trivy) -> GHCR
+                                                    |-> K3s (ArgoCD, GitOps)
+                                                    |-> ACR -> AKS (Terraform, Kustomize)
+```
 
 ## The demo application
 
@@ -36,7 +42,7 @@ curl http://localhost:5000/data/summary
 
 Manifests live in `deploy/base/`: namespace, Postgres (StatefulSet with a
 persistent volume), API and worker (Deployments), a shared volume for uploaded
-files, and a Traefik Ingress for `app.local`.
+files, NetworkPolicies, and a Traefik Ingress for `app.local`.
 
 Requires a running K3s cluster and `kubectl`. The image is pulled from a private
 GHCR repository, pinned to a commit SHA in the manifests.
@@ -56,7 +62,7 @@ kubectl create secret docker-registry ghcr-pull -n scanner \
   --docker-username=<github-user> \
   --docker-password=<token-with-read:packages-only>
 
-kubectl apply -f deploy/base/
+kubectl apply -k deploy/base
 ```
 
 Test through Traefik (the Ingress routes by host name, so we send the Host header):
@@ -73,7 +79,7 @@ To deploy a different build, change the image tag (a commit SHA) in
 
 ## GitOps with ArgoCD
 
-ArgoCD runs inside the cluster and keeps it in line with this repository:
+ArgoCD runs inside the K3s cluster and keeps it in line with this repository:
 Git is the source of truth, the cluster pulls from it (no CI credentials to
 the cluster). The Application watches `deploy/base/` on `main`.
 
@@ -97,27 +103,63 @@ Sync policy: automated, with self-heal on and prune off.
   its volume.
 - **Rollback:** `git revert` and push. The history stays intact.
 
-Open the UI with a port-forward (the admin password was changed after install
-and the initial secret deleted):
+## Network isolation
+
+By default every pod can reach every other pod. `networkpolicies.yaml` applies
+a default-deny on incoming traffic in the `scanner` namespace, then allows only
+Traefik -> API (5000) and API/worker -> Postgres (5432).
+
+Measured from the worker pod, before and after:
+
+| Target | Before | After |
+|---|---|---|
+| Postgres | open | open (needed) |
+| API | open | blocked |
+
+The same policies were tested on K3s and on AKS (Cilium).
+
+## Azure (AKS + ACR) with Terraform
+
+`terraform/` describes a resource group, a container registry (ACR) and a
+one-node AKS cluster. The cluster pulls images with its managed identity and
+the `AcrPull` role, so no registry password is stored.
 
 ```bash
-kubectl port-forward svc/argocd-server -n argocd 8080:443
-# then browse to https://localhost:8080
+cd terraform
+export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+terraform init
+terraform plan
+terraform apply
 ```
+
+`deploy/azure/` is a Kustomize overlay on `deploy/base/`. It only changes what
+differs: images come from ACR, no registry token, no Traefik Ingress. After
+copying the image to ACR (`az acr import`) and creating the namespace and the
+`db-credentials` secret as above:
+
+```bash
+az aks get-credentials -g rg-scan-service -n aks-scan-service
+kubectl apply -k deploy/azure
+kubectl port-forward svc/api -n scanner 5001:5000
+```
+
+The API is not exposed publicly on purpose, because Flask still runs in debug
+mode. The environment is short-lived: it was deployed, tested end to end, then
+removed with `terraform destroy` to control costs.
 
 ## Status
 
 - [x] Containerized app (API, worker, Postgres) with Docker Compose
-- [x] CI: image build on every push
-- [x] CI: Trivy vulnerability scan (blocks on fixable CRITICAL)
-- [x] CI: SBOM artifact (CycloneDX)
+- [x] CI: pytest, image build, SBOM (CycloneDX), Trivy gate (fixable CRITICAL)
 - [x] CI: scanned image pushed to private GHCR, tagged with commit SHA
-- [x] CI: pytest suite runs before the build
-- [x] Local K3s deployment: API, worker, Postgres with persistent volume, Traefik Ingress
+- [x] Local K3s deployment with persistent volumes and Traefik Ingress
 - [x] Secrets kept out of Git (created in the cluster)
 - [x] ArgoCD (GitOps): auto-sync, self-heal, rollback via git revert
-- [ ] Prometheus + Grafana, Sealed Secrets, NetworkPolicies
-- [ ] Azure AKS via Terraform, Key Vault
+- [x] NetworkPolicies: default-deny ingress, tested before and after
+- [x] Azure: AKS and ACR with Terraform, app deployed and tested, then destroyed
+- [ ] Egress NetworkPolicies
+- [ ] Prometheus + Grafana, Sealed Secrets, Key Vault
+- [ ] ArgoCD on AKS
 - [ ] Architecture diagrams, report, demo video
 
 ## Known limitations
@@ -128,11 +170,16 @@ This is a learning project. Known gaps, tracked openly:
 - No upload size limit
 - Placeholder password (`changeme`) in `docker-compose.yml` (local use only)
 - The worker polls the database instead of using a queue, so it must stay at
-  one replica (two workers could process the same scan)
-- The worker has no per-scan error handling, so one bad file can stall it
+  one replica (two workers could process the same scan). It uses the `Recreate`
+  strategy to avoid an overlap during updates
+- The worker retries when the database is down, but one bad file can still
+  stall it
 - The Parquet export rewrites the whole file each time
 - The Postgres image uses a floating tag (`postgres:16`)
-- Kubernetes Secrets are base64, not encrypted (Sealed Secrets planned)
-- The ArgoCD Application itself is applied by hand (not managed by ArgoCD)
+- Kubernetes Secrets are base64, not encrypted
+- NetworkPolicies cover incoming traffic only, outgoing traffic is open
+- Terraform state is local, with no remote backend or locking
+- The AKS API server had no IP restriction
 - The image tag in the manifests is updated by hand after each CI build
+- CI rebuilds the image on every push, even for documentation
 - No GitHub branch protection yet
