@@ -225,7 +225,6 @@ __marimo__/
 *.tfstate
 *.tfstate.backup
 .terraform/
-.terraform.lock.hcl
 
 # Secrets & credentials
 .env
